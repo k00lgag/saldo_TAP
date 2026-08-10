@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#111827">
-<title>Saldo Horário</title>
+<title>Saldo Horário v15</title>
 <style>
 :root{--bg:#f3f4f6;--card:#fff;--ink:#111827;--muted:#6b7280;--line:#e5e7eb;--brand:#2563eb;--dark:#111827;--good:#059669;--bad:#dc2626;--warn:#d97706;--blue:#1d4ed8;--shadow:0 8px 25px rgba(17,24,39,.08);--radius:18px}
 *{box-sizing:border-box}html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}body{margin:0;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--ink);font-size:16px}
@@ -70,10 +70,11 @@ canvas{width:100%;height:250px;display:block;border-radius:14px;background:#fff;
 <nav class="bottom-nav"><a href="#registar">Registar</a><a href="#resumo">Resumo</a><a href="#calendario">Calend.</a><a href="#incompletos">Faltam</a><a href="#registos">Registos</a></nav>
 <script>
 (()=> {
-const STORAGE_KEY="saldoHorarioTap.v14.records",SPECIAL_KEY="saldoHorarioTap.v14.specialDays",SETTINGS_KEY="saldoHorarioTap.v14.settings";
-const OLD_RECORD_KEYS=["saldoHorarioTap.v13.records","saldoHorarioTap.v12.records","saldoHorarioTap.v11.records","saldoHorarioTap.v10.mobile","saldoHorarioTap.v9.mobile","saldoHorarioTap.v8.mobile","saldoHorarioTap.v7.mobile","saldoHorarioTap.v6.mobile","saldoHorarioTap.v5.mobile","saldoHorarioTap.v4.mobile","saldoHorario.records.v1"];
+const STORAGE_KEY="saldoHorarioTap.v15.records",SPECIAL_KEY="saldoHorarioTap.v15.specialDays",SETTINGS_KEY="saldoHorarioTap.v15.settings";
+const OLD_RECORD_KEYS=["saldoHorarioTap.v14.records","saldoHorarioTap.v13.records","saldoHorarioTap.v12.records","saldoHorarioTap.v11.records","saldoHorarioTap.v10.mobile","saldoHorarioTap.v9.mobile","saldoHorarioTap.v8.mobile","saldoHorarioTap.v7.mobile","saldoHorarioTap.v6.mobile","saldoHorarioTap.v5.mobile","saldoHorarioTap.v4.mobile","saldoHorario.records.v1"];
 const OLD_SPECIAL_KEYS=["saldoHorarioTap.v11.specialDays","saldoHorarioTap.holidays.v10","saldoHorarioTap.holidays.v9","saldoHorarioTap.holidays.v8","saldoHorarioTap.holidays.v7","saldoHorarioTap.holidays.v6","saldoHorarioTap.holidays.v5","saldoHorarioTap.holidays.v4","saldoHorario.customHolidays.v1"];
 const defaultSettings={target:"07:30",lunch:"01:00",flexStart:"07:05",flexEnd:"19:55",coreStart:"10:00",coreEnd:"16:00",threshold:"00:15"};
+const OWED_LIMIT_MIN=8*60, OWED_WARNING_MIN=6*60;
 let records=loadRecords(),specialDays=loadSpecialDays(),settings=loadSettings(),editingId=null,editingSpecialId=null;
 const $=id=>document.getElementById(id),pad=n=>String(n).padStart(2,"0"),today=new Date(),localDate=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
 const els={date:$("date"),in1:$("in1"),outLunch:$("outLunch"),inLunch:$("inLunch"),out1:$("out1"),note:$("note"),month:$("month"),target:$("target"),saveBtn:$("saveBtn"),clearBtn:$("clearBtn"),monthBalance:$("monthBalance"),extraDone:$("extraDone"),owedTime:$("owedTime"),records:$("records"),incompleteRecords:$("incompleteRecords"),chart:$("chart"),calendar:$("calendar"),alerts:$("alerts"),dayWarning:$("dayWarning"),exitSuggestion:$("exitSuggestion"),editHint:$("editHint"),todayPill:$("todayPill"),specialDate:$("specialDate"),specialType:$("specialType"),specialName:$("specialName"),specialList:$("specialList"),addSpecial:$("addSpecial"),backupText:$("backupText"),setTarget:$("setTarget"),setLunch:$("setLunch"),setFlexStart:$("setFlexStart"),setFlexEnd:$("setFlexEnd"),setCoreStart:$("setCoreStart"),setCoreEnd:$("setCoreEnd"),setThreshold:$("setThreshold"),flexText:$("flexText"),coreText:$("coreText")};
@@ -101,7 +102,23 @@ function nationalHolidays(year){const e=easterDate(year);return[[`${year}-01-01`
 function specialFor(dateStr){const manual=specialDays.find(x=>x.date===dateStr);if(manual)return manual;const nat=nationalHolidays(Number(dateStr.slice(0,4))).find(([d])=>d===dateStr);return nat?{id:"nat-"+dateStr,date:dateStr,type:"holiday",name:nat[1],national:true}:null}
 function isNonWorkDay(dateStr,r=null){if(isWeekend(dateStr))return true;const sp=specialFor(dateStr);if(sp&&["holiday","tolerance","vacation","sick","dayoff"].includes(sp.type))return true;return false}
 function validatePartial(rec){const a=minutesFromTime(rec.in1),d=minutesFromTime(rec.out1),fs=settingMin("flexStart"),fe=settingMin("flexEnd"),cs=settingMin("coreStart"),ce=settingMin("coreEnd");const seq=[["Entrada",rec.in1],["Saída almoço",rec.outLunch],["Entrada almoço",rec.inLunch],["Saída",rec.out1]].map(([n,t])=>[n,minutesFromTime(t)]).filter(x=>x[1]!==null);for(let i=1;i<seq.length;i++){if(seq[i][1]<seq[i-1][1])return `Confirma a ordem das horas: ${seq[i][0]} está antes de ${seq[i-1][0]}.`}if(a!==null&&a<fs)return `A entrada está antes das ${settings.flexStart}. Para efeitos de saldo, só podes contar trabalho a partir das ${settings.flexStart}.`;if(a!==null&&a>cs)return `A entrada está depois das ${settings.coreStart}. O período obrigatório começa às ${settings.coreStart}.`;if(d!==null&&d>fe)return `A saída está depois das ${settings.flexEnd}. Para efeitos de saldo, só podes contar trabalho até às ${settings.flexEnd}.`;if(d!==null&&d<ce)return `A saída está antes das ${settings.coreEnd}. O período obrigatório termina às ${settings.coreEnd}.`;return""}
-function calculateWithExit(rec,exitMin){const a=minutesFromTime(rec.in1),b=minutesFromTime(rec.outLunch),c=minutesFromTime(rec.inLunch);if(a===null||exitMin===null)return null;const realLunch=(b!==null&&c!==null&&c>=b)?c-b:lunchMinutes();const lunchPenalty=Math.max(0,realLunch-lunchMinutes());const expectedSpan=targetMinutes()+lunchMinutes();const actualSpan=exitMin-a;let entryExit=actualSpan-expectedSpan;if(entryExit>0&&entryExit<thresholdMinutes())entryExit=0;const countedBalance=entryExit-lunchPenalty;return{valid:true,realLunch,lunchPenalty,countedBalance,extra:Math.max(0,countedBalance),owed:Math.max(0,-countedBalance)}}
+function calculateWithExit(rec,exitMin){
+const a=minutesFromTime(rec.in1),b=minutesFromTime(rec.outLunch),c=minutesFromTime(rec.inLunch);
+if(a===null||exitMin===null)return null;
+const realLunch=(b!==null&&c!==null&&c>=b)?c-b:lunchMinutes();
+const lunchPenalty=Math.max(0,realLunch-lunchMinutes());
+const expectedSpan=targetMinutes()+lunchMinutes();
+const actualSpan=exitMin-a;
+const entryExitRaw=actualSpan-expectedSpan;
+let entryExtra=0;
+let entryOwed=0;
+if(entryExitRaw>=thresholdMinutes())entryExtra=entryExitRaw;
+else if(entryExitRaw<0)entryOwed=-entryExitRaw;
+const extra=entryExtra;
+const owed=entryOwed+lunchPenalty;
+const countedBalance=extra-owed;
+return{valid:true,realLunch,lunchPenalty,entryExitRaw,entryExtra,entryOwed,countedBalance,extra,owed};
+}
 function calculate(rec){if(!isComplete(rec))return{valid:false,msg:"Registo incompleto."};const msg=validatePartial(rec);if(msg)return{valid:false,msg};const a=minutesFromTime(rec.in1),b=minutesFromTime(rec.outLunch),c=minutesFromTime(rec.inLunch),d=minutesFromTime(rec.out1);if(!(a<b&&b<=c&&c<d))return{valid:false,msg:"Confirma a ordem das horas."};return calculateWithExit(rec,d)}
 function monthRecords(){return records.filter(r=>r.date.startsWith(els.month.value))}
 function getMonthlyBalance(list,excludeId=null){let balance=0,extra=0,owed=0;for(const r of list){if(r.id===excludeId||isNonWorkDay(r.date,r)||!isComplete(r))continue;const c=calculate(r);if(!c.valid)continue;balance+=c.countedBalance;extra+=c.extra;owed+=c.owed}return{balance,extra,owed}}
@@ -121,7 +138,34 @@ function checkDayWarning(){
   updateExitSuggestion();
 }
 function clearForm(){editingId=null;els.editHint.textContent="";els.saveBtn.textContent="Guardar registo";els.date.value=localDate(new Date());els.in1.value="";els.outLunch.value="";els.inLunch.value="";els.out1.value="";els.note.value="";checkDayWarning()}
-function addOrUpdate(){const rec=currentFormRecord();if(!rec.date)return alert("Escolhe uma data.");const orderMsg=validatePartial(rec);if(orderMsg&&!isNonWorkDay(rec.date,rec))return alert(orderMsg);if(!isComplete(rec)&&!rec.in1&&!isNonWorkDay(rec.date,rec))return alert("Para guardar um dia incompleto, pelo menos a hora de entrada deve estar preenchida.");if(isComplete(rec)&&!isNonWorkDay(rec.date,rec)){const calc=calculate(rec);if(!calc.valid)return alert(calc.msg)}records=records.filter(r=>r.id!==rec.id&&r.date!==rec.date);records.push(rec);records.sort((a,b)=>a.date.localeCompare(b.date));save();clearForm();render()}
+function addOrUpdate(){
+  const rec=currentFormRecord();
+  if(!rec.date)return alert("Escolhe uma data.");
+  const orderMsg=validatePartial(rec);
+  if(orderMsg&&!isNonWorkDay(rec.date,rec))return alert(orderMsg);
+  if(!isComplete(rec)&&!rec.in1&&!isNonWorkDay(rec.date,rec))return alert("Para guardar um dia incompleto, pelo menos a hora de entrada deve estar preenchida.");
+  if(isComplete(rec)&&!isNonWorkDay(rec.date,rec)){
+    const calc=calculate(rec);
+    if(!calc.valid)return alert(calc.msg);
+  }
+
+  const baseRecords=records.filter(r=>r.id!==rec.id&&r.date!==rec.date);
+  const candidateRecords=[...baseRecords,rec];
+  const candidateMonth=getMonthlyBalance(candidateRecords.filter(r=>r.date.startsWith(rec.date.slice(0,7))));
+  const baseMonth=getMonthlyBalance(baseRecords.filter(r=>r.date.startsWith(rec.date.slice(0,7))));
+  if(candidateMonth.owed>OWED_LIMIT_MIN && candidateMonth.owed>baseMonth.owed){
+    const exceeded=candidateMonth.owed-OWED_LIMIT_MIN;
+    alert(`Não é possível guardar este registo porque o tempo que deves ficaria em ${formatMinutes(candidateMonth.owed)}, ultrapassando o limite de ${formatMinutes(OWED_LIMIT_MIN)} por ${formatMinutes(exceeded)}.`);
+    return;
+  }
+
+  records=baseRecords;
+  records.push(rec);
+  records.sort((a,b)=>a.date.localeCompare(b.date));
+  save();
+  clearForm();
+  render();
+}
 function editRecord(id){const r=records.find(x=>x.id===id);if(!r)return;editingId=id;els.date.value=r.date;els.in1.value=r.in1||"";els.outLunch.value=r.outLunch||"";els.inLunch.value=r.inLunch||"";els.out1.value=r.out1||"";els.note.value=r.note||"";els.editHint.textContent="a editar";els.saveBtn.textContent="Guardar alterações";checkDayWarning();location.hash="#registar"}
 function deleteRecord(id){if(!confirm("Apagar este registo?"))return;records=records.filter(r=>r.id!==id);save();render()}
 function businessDaysRemaining(){const [y,m]=els.month.value.split("-").map(Number),last=new Date(y,m,0).getDate();let start=(new Date().getFullYear()===y&&new Date().getMonth()+1===m)?new Date().getDate():1,count=0;for(let d=start;d<=last;d++){const ds=`${y}-${pad(m)}-${pad(d)}`;if(!isNonWorkDay(ds,null))count++}return count}
@@ -131,29 +175,29 @@ function renderAlerts(list){
   const incomplete=list.filter(r=>!isNonWorkDay(r.date,r)&&!isComplete(r)).length;
   const days=businessDaysRemaining();
   const threshold=thresholdMinutes();
-
   let arr=[];
+
+  if(m.owed>=OWED_LIMIT_MIN){
+    const over=m.owed-OWED_LIMIT_MIN;
+    arr.push(`<div class="note badbox">Atenção: atingiste o limite de ${formatMinutes(OWED_LIMIT_MIN)} de tempo em dívida${over>0?` e ultrapassaste por ${formatMinutes(over)}`:""}.</div>`);
+  }else if(m.owed>=OWED_WARNING_MIN){
+    const remaining=OWED_LIMIT_MIN-m.owed;
+    arr.push(`<div class="note badbox">Aproximas-te do limite de ${formatMinutes(OWED_LIMIT_MIN)} de tempo em dívida. Só podes dever mais ${formatMinutes(remaining)} para não ultrapassar o limite.</div>`);
+  }
 
   if(m.balance<0){
     const deficit=-m.balance;
     arr.push(`<div class="note badbox">Tens ${formatMinutes(deficit)} em falta este mês.</div>`);
-
     if(days>0){
       const naivePerDay=Math.ceil(deficit/days);
-
       if(naivePerDay>0 && naivePerDay<threshold){
         const neededDays=Math.min(days, Math.ceil(deficit/threshold));
         const perActiveDay=Math.max(threshold, Math.ceil(deficit/neededDays));
         const totalPlanned=perActiveDay*neededDays;
         const over=totalPlanned-deficit;
-
         let txt=`Para zerar até ao fim do mês, não vale a pena dividir por todos os ${days} dias úteis, porque daria ${formatMinutes(naivePerDay)} por dia e o saldo positivo só conta a partir de ${formatMinutes(threshold)}. `;
         txt+=`Deves fazer pelo menos ${formatMinutes(perActiveDay)} extra em ${neededDays} dia(s) útil(eis).`;
-
-        if(over>0){
-          txt+=` Isso deverá deixar cerca de ${formatMinutes(over,true)} de margem.`;
-        }
-
+        if(over>0)txt+=` Isso deverá deixar cerca de ${formatMinutes(over,true)} de margem.`;
         arr.push(`<div class="note info">${txt}</div>`);
       }else{
         arr.push(`<div class="note info">Para zerar até ao fim do mês, precisas de fazer cerca de ${formatMinutes(naivePerDay)} extra por dia útil restante (${days} dia(s)). Este valor já respeita o mínimo de ${formatMinutes(threshold)} para o saldo positivo contar.</div>`);
@@ -163,26 +207,14 @@ function renderAlerts(list){
     }
   }
 
-  if(m.balance===0){
-    arr.push(`<div class="note goodbox">O saldo mensal está exatamente a 00:00.</div>`);
-  }
-
-  if(m.balance>0){
-    arr.push(`<div class="note goodbox">Tens saldo positivo de ${formatMinutes(m.balance)}.</div>`);
-  }
-
-  if(incomplete>0){
-    arr.push(`<div class="note info">Tens ${incomplete} dia(s) incompleto(s) este mês.</div>`);
-  }
-
-  if(!arr.length){
-    arr.push(`<div class="note">Sem avisos importantes.</div>`);
-  }
-
+  if(m.balance===0)arr.push(`<div class="note goodbox">O saldo mensal está exatamente a 00:00.</div>`);
+  if(m.balance>0)arr.push(`<div class="note goodbox">Tens saldo positivo de ${formatMinutes(m.balance)}.</div>`);
+  if(incomplete>0)arr.push(`<div class="note info">Tens ${incomplete} dia(s) incompleto(s) este mês.</div>`);
+  if(!arr.length)arr.push(`<div class="note">Sem avisos importantes.</div>`);
   els.alerts.innerHTML=arr.join("");
 }
 function renderCalendar(list){const [y,m]=els.month.value.split("-").map(Number),first=new Date(y,m-1,1),last=new Date(y,m,0).getDate(),start=(first.getDay()+6)%7;const map=new Map(list.map(r=>[r.date,r]));let html=["Seg","Ter","Qua","Qui","Sex","Sáb","Dom"].map(d=>`<div class="cal-head">${d}</div>`).join("");for(let i=0;i<start;i++)html+=`<div></div>`;for(let d=1;d<=last;d++){const ds=`${y}-${pad(m)}-${pad(d)}`,r=map.get(ds),sp=specialFor(ds);let cls="",txt="",bal="";if(isNonWorkDay(ds,r)){cls="cal-off";txt=sp?sp.name:(isWeekend(ds)?"Fim semana":dayTypeLabel(r?.dayType))}else if(r&&!isComplete(r)){cls="cal-inc";txt="Incompleto"}else if(r&&isComplete(r)){const c=calculate(r);if(c.valid){cls=c.countedBalance>0?"cal-pos":c.countedBalance<0?"cal-neg":"";bal=formatMinutes(c.countedBalance,true)}}else{txt=""}html+=`<div class="cal-day ${cls}" data-date="${ds}" title="Tocar para abrir/editar"><div class="cal-num">${d}</div><div class="cal-bal">${bal}</div><div class="muted">${txt}</div></div>`}els.calendar.innerHTML=html}
-function renderRecordsInto(container,list,onlyIncomplete=false){container.innerHTML="";const rows=[...list].filter(r=>onlyIncomplete?!isNonWorkDay(r.date,r)&&!isComplete(r):true).sort((a,b)=>b.date.localeCompare(a.date));if(!rows.length){container.innerHTML=`<div class="empty">${onlyIncomplete?"Não tens dias incompletos neste mês.":"Ainda não tens registos neste mês."}</div>`;return}for(const r of rows){const complete=isComplete(r),ignored=isNonWorkDay(r.date,r),c=complete&&!ignored?calculate(r):null,bal=c&&c.valid?c.countedBalance:0,dateLabel=new Intl.DateTimeFormat("pt-PT",{weekday:"short",day:"2-digit",month:"2-digit"}).format(new Date(r.date+"T12:00:00"));let status=ignored?`· não contado`:complete?"":"· incompleto",suggestion="";if(!complete&&!ignored&&r.in1){const base=getMonthlyBalance(monthRecords(),r.id).balance;if(base<=0){const s=findExitSuggestion(r,base);if(s){let txt=s.error||"";if(s.uncompensable)txt=`Mesmo saindo às ${settings.flexEnd}, ainda terás de compensar ${formatMinutes(s.remaining)} noutro dia`;else if(!s.error){txt=base<0?`Sair às ${timeFromMinutes(s.exit)} para zerar o mês`:`Sair às ${timeFromMinutes(s.exit)} para manter o mês a 0`;if(s.final!==0)txt+=` (${formatMinutes(s.final,true)})`}if(s.assumedLunch)txt+=" · almoço assumido";suggestion=`<div class="note info" style="margin-top:8px">${txt}.</div>`}}}const div=document.createElement("div");div.className="record";div.innerHTML=`<div><div class="record-title">${dateLabel} <span class="muted">${status}</span></div><div class="record-meta"><span>Entrada: <b>${r.in1||"-"}</b></span><span>Almoço: <b>${r.outLunch||"-"}–${r.inLunch||"-"}</b></span><span>Saída: <b>${r.out1||"-"}</b></span><span>Saldo: <b class="${bal>0?"good":bal<0?"bad":"muted"}">${c&&c.valid?formatMinutes(bal,true):"—"}</b></span></div>${r.note?`<div class="muted" style="font-size:13px;margin-top:8px">${r.note}</div>`:""}${suggestion}</div><div><div class="badge ${bal>0?"good":bal<0?"bad":"muted"}">${c&&c.valid?formatMinutes(bal,true):(ignored?"Não conta":"Incompleto")}</div><div class="record-actions"><button class="light" data-edit="${r.id}">Editar</button><button class="danger" data-del="${r.id}">Apagar</button></div></div>`;container.appendChild(div)}}
+function renderRecordsInto(container,list,onlyIncomplete=false){container.innerHTML="";const rows=[...list].filter(r=>onlyIncomplete?!isNonWorkDay(r.date,r)&&!isComplete(r):true).sort((a,b)=>b.date.localeCompare(a.date));if(!rows.length){container.innerHTML=`<div class="empty">${onlyIncomplete?"Não tens dias incompletos neste mês.":"Ainda não tens registos neste mês."}</div>`;return}for(const r of rows){const complete=isComplete(r),ignored=isNonWorkDay(r.date,r),c=complete&&!ignored?calculate(r):null,bal=c&&c.valid?c.countedBalance:0,dateLabel=new Intl.DateTimeFormat("pt-PT",{weekday:"short",day:"2-digit",month:"2-digit"}).format(new Date(r.date+"T12:00:00"));let status=ignored?`· não contado`:complete?"":"· incompleto",suggestion="";if(!complete&&!ignored&&r.in1){const base=getMonthlyBalance(monthRecords(),r.id).balance;if(base<=0){const s=findExitSuggestion(r,base);if(s){let txt=s.error||"";if(s.uncompensable)txt=`Mesmo saindo às ${settings.flexEnd}, ainda terás de compensar ${formatMinutes(s.remaining)} noutro dia`;else if(!s.error){txt=base<0?`Sair às ${timeFromMinutes(s.exit)} para zerar o mês`:`Sair às ${timeFromMinutes(s.exit)} para manter o mês a 0`;if(s.final!==0)txt+=` (${formatMinutes(s.final,true)})`}if(s.assumedLunch)txt+=" · almoço assumido";suggestion=`<div class="note info" style="margin-top:8px">${txt}.</div>`}}}const div=document.createElement("div");div.className="record";div.innerHTML=`<div><div class="record-title">${dateLabel} <span class="muted">${status}</span></div><div class="record-meta"><span>Entrada: <b>${r.in1||"-"}</b></span><span>Almoço: <b>${r.outLunch||"-"}–${r.inLunch||"-"}</b></span><span>Saída: <b>${r.out1||"-"}</b></span><span>Extra: <b class="good">${c&&c.valid?formatMinutes(c.extra):"—"}</b></span><span>Deves: <b class="bad">${c&&c.valid?formatMinutes(c.owed):"—"}</b></span><span>Saldo: <b class="${bal>0?"good":bal<0?"bad":"muted"}">${c&&c.valid?formatMinutes(bal,true):"—"}</b></span></div>${r.note?`<div class="muted" style="font-size:13px;margin-top:8px">${r.note}</div>`:""}${suggestion}</div><div><div class="badge ${bal>0?"good":bal<0?"bad":"muted"}">${c&&c.valid?formatMinutes(bal,true):(ignored?"Não conta":"Incompleto")}</div><div class="record-actions"><button class="light" data-edit="${r.id}">Editar</button><button class="danger" data-del="${r.id}">Apagar</button></div></div>`;container.appendChild(div)}}
 function drawChart(list){const canvas=els.chart,ctx=canvas.getContext("2d"),dpr=window.devicePixelRatio||1,rect=canvas.getBoundingClientRect();canvas.width=Math.round(rect.width*dpr);canvas.height=Math.round(rect.height*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);const w=rect.width,h=rect.height,padL=42,padR=12,padT=18,padB=34,uw=w-padL-padR,uh=h-padT-padB;ctx.clearRect(0,0,w,h);ctx.font="12px system-ui";ctx.strokeStyle="#e5e7eb";for(let i=0;i<=4;i++){const y=padT+uh*i/4;ctx.beginPath();ctx.moveTo(padL,y);ctx.lineTo(w-padR,y);ctx.stroke()}let cumulative=0,points=[];for(const r of[...list].sort((a,b)=>a.date.localeCompare(b.date))){if(isNonWorkDay(r.date,r)||!isComplete(r))continue;const c=calculate(r);if(c.valid){cumulative+=c.countedBalance;points.push({date:r.date,val:cumulative})}}if(!points.length){ctx.fillStyle="#6b7280";ctx.textAlign="center";ctx.fillText("Sem dias completos para este mês",w/2,h/2);return}let min=Math.min(0,...points.map(p=>p.val)),max=Math.max(0,...points.map(p=>p.val));if(min===max){min-=60;max+=60}const range=max-min,xFor=i=>padL+(points.length===1?uw/2:uw*i/(points.length-1)),yFor=v=>padT+uh-((v-min)/range)*uh,zeroY=yFor(0);ctx.strokeStyle="#9ca3af";ctx.beginPath();ctx.moveTo(padL,zeroY);ctx.lineTo(w-padR,zeroY);ctx.stroke();ctx.strokeStyle="#2563eb";ctx.lineWidth=3;ctx.beginPath();points.forEach((p,i)=>{const x=xFor(i),y=yFor(p.val);if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y)});ctx.stroke();points.forEach((p,i)=>{const x=xFor(i),y=yFor(p.val);ctx.fillStyle="#fff";ctx.beginPath();ctx.arc(x,y,5,0,Math.PI*2);ctx.fill();ctx.strokeStyle="#2563eb";ctx.stroke()})}
 function renderSpecials(){els.specialList.innerHTML="";if(!specialDays.length){els.specialList.innerHTML='<div class="empty">Sem dias especiais personalizados.</div>';return}for(const h of[...specialDays].sort((a,b)=>a.date.localeCompare(b.date))){const div=document.createElement("div");div.className="record";div.innerHTML=`<div><div class="record-title">${h.date}</div><div class="muted">${dayTypeLabel(h.type)} · ${h.name}</div></div><div class="record-actions"><button class="light" data-edit-special="${h.id}">Editar</button><button class="danger" data-del-special="${h.id}">Apagar</button></div>`;els.specialList.appendChild(div)}}
 function renderSettings(){els.target.value=settings.target;els.setTarget.value=settings.target;els.setLunch.value=settings.lunch;els.setFlexStart.value=settings.flexStart;els.setFlexEnd.value=settings.flexEnd;els.setCoreStart.value=settings.coreStart;els.setCoreEnd.value=settings.coreEnd;els.setThreshold.value=settings.threshold;els.flexText.textContent=`${settings.flexStart}–${settings.flexEnd}`;els.coreText.textContent=`${settings.coreStart}–${settings.coreEnd}`}
@@ -205,14 +237,14 @@ function render(){save();renderSettings();const list=monthRecords();renderStats(
 function addSpecial(){const date=els.specialDate.value,name=els.specialName.value.trim()||dayTypeLabel(els.specialType.value),type=els.specialType.value;if(!date)return alert("Escolhe a data.");if(editingSpecialId){const h=specialDays.find(x=>x.id===editingSpecialId);if(h){h.date=date;h.name=name;h.type=type}}else{specialDays=specialDays.filter(h=>h.date!==date);specialDays.push({id:crypto.randomUUID(),date,name,type})}editingSpecialId=null;els.addSpecial.textContent="Adicionar dia especial";els.specialDate.value="";els.specialName.value="";save();render();checkDayWarning()}
 function editSpecial(id){const h=specialDays.find(x=>x.id===id);if(!h)return;editingSpecialId=id;els.specialDate.value=h.date;els.specialType.value=h.type;els.specialName.value=h.name;els.addSpecial.textContent="Guardar dia especial";location.hash="#dados"}
 function deleteSpecial(id){if(!confirm("Apagar este dia especial?"))return;specialDays=specialDays.filter(h=>h.id!==id);save();render();checkDayWarning()}
-function buildBackup(){return{app:"Calculadora de Saldo Horario",version:14,exportedAt:new Date().toISOString(),records,specialDays,customHolidays:specialDays,settings}}
+function buildBackup(){return{app:"Calculadora de Saldo Horario",version:15,exportedAt:new Date().toISOString(),records,specialDays,customHolidays:specialDays,settings}}
 function importBackup(data){const sourceRecords=Array.isArray(data)?data:data.records;if(!Array.isArray(sourceRecords))throw new Error("Formato inválido");records=uniqueByDate(sourceRecords.map(normalizeRecord).filter(Boolean));const sd=Array.isArray(data.specialDays)?data.specialDays:data.customHolidays;specialDays=Array.isArray(sd)?uniqueByDate(sd.map(normalizeSpecial).filter(Boolean)):specialDays;if(data.settings)settings={...settings,...data.settings};save();render()}
 function download(filename,text,type="application/json"){const blob=new Blob([text],{type}),a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=filename;a.click();URL.revokeObjectURL(a.href)}
 els.saveBtn.onclick=addOrUpdate;els.clearBtn.onclick=clearForm;["date","in1","outLunch","inLunch","out1"].forEach(id=>$(id).addEventListener("input",checkDayWarning));els.month.onchange=render;els.target.onchange=()=>{settings.target=els.target.value;render()};window.addEventListener("resize",()=>drawChart(monthRecords()));
 $("exportJson").onclick=()=>download(`saldo-horario-backup-${new Date().toISOString().slice(0,10)}.json`,JSON.stringify(buildBackup(),null,2));$("importJsonBtn").onclick=()=>$("importJson").click();$("importJson").onchange=e=>{const file=e.target.files[0];if(!file)return;const reader=new FileReader();reader.onload=()=>{try{importBackup(JSON.parse(reader.result));alert("Backup importado com sucesso.")}catch(err){alert("Não foi possível importar o ficheiro.")}finally{e.target.value=""}};reader.readAsText(file)};
 $("copyBackup").onclick=async()=>{const txt=JSON.stringify(buildBackup());els.backupText.value=txt;try{await navigator.clipboard.writeText(txt);alert("Backup copiado.")}catch(e){alert("Backup criado na caixa de texto. Copia manualmente.")}};
 $("loadBackupText").onclick=()=>{try{importBackup(JSON.parse(els.backupText.value));alert("Backup importado com sucesso.")}catch(e){alert("Texto de backup inválido.")}};
-$("exportCsv").onclick=()=>{const rows=[["Data","Tipo","Entrada","Saida almoco","Entrada almoco","Saida","Estado","Saldo contado","Nota"]];for(const r of monthRecords()){const complete=isComplete(r),c=complete&&!isNonWorkDay(r.date,r)?calculate(r):null;rows.push([r.date,dayTypeLabel(r.dayType),r.in1,r.outLunch,r.inLunch,r.out1,complete?"Completo":"Incompleto",c&&c.valid?formatMinutes(c.countedBalance,true):"",r.note||""])}download(`saldo-horario-${els.month.value}.csv`,rows.map(row=>row.map(v=>`"${String(v).replaceAll('"','""')}"`).join(";")).join("\n"),"text/csv;charset=utf-8")};
+$("exportCsv").onclick=()=>{const rows=[["Data","Tipo","Entrada","Saida almoco","Entrada almoco","Saida","Estado","Tempo extra","Tempo que deves","Saldo contado","Nota"]];for(const r of monthRecords()){const complete=isComplete(r),c=complete&&!isNonWorkDay(r.date,r)?calculate(r):null;rows.push([r.date,dayTypeLabel(r.dayType),r.in1,r.outLunch,r.inLunch,r.out1,complete?"Completo":"Incompleto",c&&c.valid?formatMinutes(c.extra):"",c&&c.valid?formatMinutes(c.owed):"",c&&c.valid?formatMinutes(c.countedBalance,true):"",r.note||""])}download(`saldo-horario-${els.month.value}.csv`,rows.map(row=>row.map(v=>`"${String(v).replaceAll('"','""')}"`).join(";")).join("\n"),"text/csv;charset=utf-8")};
 $("deleteMonth").onclick=()=>{if(!confirm(`Apagar todos os registos de ${els.month.value}?`))return;records=records.filter(r=>!r.date.startsWith(els.month.value));save();render()};
 $("saveSettings").onclick=()=>{settings={target:els.setTarget.value||defaultSettings.target,lunch:els.setLunch.value||defaultSettings.lunch,flexStart:els.setFlexStart.value||defaultSettings.flexStart,flexEnd:els.setFlexEnd.value||defaultSettings.flexEnd,coreStart:els.setCoreStart.value||defaultSettings.coreStart,coreEnd:els.setCoreEnd.value||defaultSettings.coreEnd,threshold:els.setThreshold.value||defaultSettings.threshold};save();render();alert("Definições guardadas.")};
 $("resetSettings").onclick=()=>{if(!confirm("Repor definições padrão?"))return;settings={...defaultSettings};save();render()};els.addSpecial.onclick=addSpecial;$("clearSpecial").onclick=()=>{if(!confirm("Limpar todos os dias especiais personalizados?"))return;specialDays=[];save();render()};
